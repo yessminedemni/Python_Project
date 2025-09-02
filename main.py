@@ -1,6 +1,5 @@
 import pygame, sys, random
 
-# ---------- Config ----------
 WIDTH, HEIGHT = 800, 520
 BG_COLOR = (24, 26, 32)
 TEXT_COLOR = (230, 230, 235)
@@ -12,7 +11,6 @@ CLICK_FLASH_MS = 120
 FPS = 60
 
 CHOICES = ["Rock", "Paper", "Scissors"]
-KEY_MAP = {pygame.K_r: "Rock", pygame.K_p: "Paper", pygame.K_s: "Scissors"}
 
 pygame.init()
 screen = pygame.display.set_mode((WIDTH, HEIGHT))
@@ -26,12 +24,13 @@ small_font = pygame.font.SysFont("arial", 20)
 result_font = pygame.font.SysFont("arial", 28, bold=True)
 
 class Button:
-    def __init__(self, rect, label):
+    def __init__(self, rect, label, action=None):
         self.rect = pygame.Rect(rect)
         self.label = label
+        self.action = action
         self._txt = ui_font.render(label, True, TEXT_COLOR)
         self._txt_rect = self._txt.get_rect(center=self.rect.center)
-        self._flash_until = 0  # timestamp in ms
+        self._flash_until = 0
 
     def draw(self, surface):
         now = pygame.time.get_ticks()
@@ -49,7 +48,7 @@ class Button:
         self._flash_until = pygame.time.get_ticks() + CLICK_FLASH_MS
 
 
-# ---- Layout: choice buttons ----
+# ---- Layout ----
 gap = 20
 btn_w, btn_h = 180, 70
 total_w = 3 * btn_w + 2 * gap
@@ -62,30 +61,22 @@ choice_buttons = [
 ]
 label_to_button = {b.label: b for b in choice_buttons}
 
-# ---- Layout: utility buttons (Reset / Exit) ----
 util_w, util_h = 140, 48
 util_y = y + btn_h + 12
-reset_btn = Button((start_x, util_y, util_w, util_h), "Reset")
-exit_btn = Button((start_x + util_w + 12, util_y, util_w, util_h), "Exit")
+play_btn = Button((start_x, util_y, util_w, util_h), "Play")
+reset_btn = Button((start_x + util_w + 12, util_y, util_w, util_h), "Reset")
+exit_btn = Button((start_x + 2 * (util_w + 12), util_y, util_w, util_h), "Exit")
 
-# ---- State ----
 player_choice = None
 computer_choice = None
-result = None       # "Win" | "Lose" | "Tie" | None
-result_msg = ""     # friendly text like "Rock beats Scissors — You Win!"
+result = None
+result_msg = ""
 
 
-# ---------- Game Logic (Phase 2) ----------
 def determine_winner(player: str, computer: str):
-    """Return (outcome, message) where outcome in {'Win','Lose','Tie'}."""
     if player == computer:
         return "Tie", f"Both chose {player} — It's a tie."
-
-    rules = {
-        "Rock": "Scissors",     # Rock beats Scissors
-        "Paper": "Rock",        # Paper beats Rock
-        "Scissors": "Paper"     # Scissors beats Paper
-    }
+    rules = {"Rock": "Scissors", "Paper": "Rock", "Scissors": "Paper"}
     if rules[player] == computer:
         return "Win", f"{player} beats {computer} — You Win!"
     else:
@@ -101,13 +92,17 @@ def handle_player_pick(choice: str):
     player_choice = choice
     computer_choice = computer_pick()
     result, result_msg = determine_winner(player_choice, computer_choice)
-    # UI feedback flash
     if choice in label_to_button:
         label_to_button[choice].flash()
 
 
+def handle_play():
+    """Pick a random choice for the player and run a round."""
+    handle_player_pick(random.choice(CHOICES))
+    play_btn.flash()
+
+
 def reset_game():
-    """Clear selections and result (also bound to 'N' key and Reset button)."""
     global player_choice, computer_choice, result, result_msg
     player_choice = None
     computer_choice = None
@@ -116,19 +111,14 @@ def reset_game():
 
 
 def exit_game():
-    """Exit application cleanly (also bound to Esc and Q)."""
     pygame.quit()
     sys.exit()
 
 
-# ---------- Drawing ----------
 def draw_header():
     title = title_font.render("Rock  Paper  Scissors", True, TEXT_COLOR)
     screen.blit(title, title.get_rect(center=(WIDTH // 2, 50)))
-    hint = small_font.render(
-        "Click a button or press R / P / S.  (N = Reset, Esc/Q = Exit)",
-        True, SUBTLE
-    )
+    hint = small_font.render("Click Play, or choose Rock / Paper / Scissors", True, SUBTLE)
     screen.blit(hint, hint.get_rect(center=(WIDTH // 2, 85)))
 
 
@@ -151,12 +141,11 @@ def draw_selections():
 
 
 def draw_result():
-    # Panel for the outcome
     pygame.draw.rect(screen, BTN_COLOR, (140, 270, WIDTH - 280, 80), border_radius=12)
     pygame.draw.rect(screen, ACCENT, (140, 270, WIDTH - 280, 80), width=2, border_radius=12)
 
     if result is None:
-        txt = result_font.render("Make a choice to see the result.", True, SUBTLE)
+        txt = result_font.render("Press Play or make a choice.", True, SUBTLE)
     else:
         color = TEXT_COLOR
         if result == "Win":
@@ -170,12 +159,11 @@ def draw_result():
 def draw_buttons():
     for btn in choice_buttons:
         btn.draw(screen)
-    # Utility buttons
+    play_btn.draw(screen)
     reset_btn.draw(screen)
     exit_btn.draw(screen)
 
 
-# ---------- Main Loop ----------
 def main():
     reset_game()
     while True:
@@ -184,22 +172,22 @@ def main():
                 exit_game()
 
             if event.type == pygame.KEYDOWN:
-                if event.key in KEY_MAP:
-                    handle_player_pick(KEY_MAP[event.key])
+                if event.key == pygame.K_ESCAPE or event.key == pygame.K_q:
+                    exit_game()
                 elif event.key == pygame.K_n:
                     reset_game()
-                elif event.key in (pygame.K_ESCAPE, pygame.K_q):
-                    exit_game()
+                elif event.key == pygame.K_SPACE:
+                    handle_play()
 
-            # Mouse clicks
             for btn in choice_buttons:
                 if btn.clicked(event):
                     handle_player_pick(btn.label)
 
+            if play_btn.clicked(event):
+                handle_play()
             if reset_btn.clicked(event):
                 reset_game()
                 reset_btn.flash()
-
             if exit_btn.clicked(event):
                 exit_btn.flash()
                 exit_game()
